@@ -24,7 +24,7 @@ This directory contains **append-only logs** of every generation request the age
   },
   "response": {
     "status": "completed",
-    "resultUrls": ["https://v3b.fal.media/files/…/image.png"],
+    "resultCount": 1,
     "width": 1632,
     "height": 2048,
     "generationTimeSec": 14.2,
@@ -53,4 +53,4 @@ Logs are **not gitignored** — cost history is useful across sessions. To keep 
 
 - **Never log API keys** or `Authorization` headers.
 - **Never log full prompt text** (store a word count).
-- **Never log private reference URLs** (store a count).
+- **Never log private reference URLs or result URLs** (store a count) — this repo is public, and result links would expose unreleased creatives.

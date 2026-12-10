@@ -158,7 +158,7 @@ def run_variants(
             log(f"variant {variant}: WARNING image is {w}x{h}, below {MIN_DIMENSION}px floor. "
                 "Regenerate at a higher resolution or upscale.")
         fal_api.append_log({**entry, "response": {
-            "status": "completed", "resultUrls": urls[:1], "width": w, "height": h,
+            "status": "completed", "resultCount": len(urls[:1]), "width": w, "height": h,
             "generationTimeSec": round(time.monotonic() - started, 1),
             "folderName": str(out_dir)}})
         return {"variant": variant, "path": str(dest), "request_id": rid, "url": urls[0],

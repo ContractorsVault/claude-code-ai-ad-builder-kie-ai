@@ -351,7 +351,7 @@ def _cli() -> int:
             log(f"  downloaded -> {dest}")
     if not a.no_log:
         append_log({**entry, "response": {
-            "status": "completed", "resultUrls": urls,
+            "status": "completed", "resultCount": len(urls),
             "generationTimeSec": round(time.monotonic() - started, 1),
             "folderName": str(a.out) if a.out else None}})
     print(json.dumps({"request_id": handle["request_id"], "urls": urls, "files": files,
