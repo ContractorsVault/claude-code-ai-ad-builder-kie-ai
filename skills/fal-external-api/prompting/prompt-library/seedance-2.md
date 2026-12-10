@@ -1,66 +1,56 @@
-# Seedance 2 — model guide (on KIE.ai)
+# Seedance — model guide (Seedance 2.5 on fal.ai)
 
-**KIE endpoint:** `POST https://api.kie.ai/api/v1/jobs/createTask` with `"model": "seedance-2"`
-**Auth:** `Authorization: Bearer $KIE_API_KEY`
-**Polling:** `GET https://api.kie.ai/api/v1/jobs/recordInfo?taskId=<taskId>`
-**Status signals:** `state` — one of `waiting` / `queuing` / `generating` / `success` / `fail`
-**Results:** parsed from `data.resultJson` (a JSON-encoded string containing result URLs)
+These formulas were written for Seedance 2.0; they carry over to **Seedance 2.5**, which is what fal serves.
 
-> **Verify the exact Seedance model string on the [KIE marketplace page](https://kie.ai/market)
-> before firing.** The value used here, `seedance-2`, is the likely string but should be
-> confirmed and recorded in `MASTER_CONTEXT.md`. Also verify which `input.*` fields the
-> KIE build of Seedance supports — advanced fields (reference videos / reference audios)
-> may not be exposed.
+| Input | Endpoint |
+|---|---|
+| Prompt only | `bytedance/seedance-2.5/us/text-to-video` |
+| Start frame (+ optional end frame) | `bytedance/seedance-2.5/us/image-to-video` (`image_url`, `end_image_url`) |
+| Product / character / style references (images, videos, audio) | `bytedance/seedance-2.5/us/reference-to-video` (`image_urls`, `video_urls`, `audio_urls`) |
+| Cheaper, faster drafts (480p/720p) | `bytedance/seedance-2.5/flash/{text,image,reference}-to-video` |
 
-## Request body shape (KIE jobs)
+**Auth:** `Authorization: Key $FAL_KEY` (or the fal MCP connector).
+**Queue:** submit → `request_id` → poll `status_url` until `COMPLETED` → `GET response_url` → `video.url`.
+**Easiest call:** `python3 skills/fal-external-api/scripts/fal_api.py run <endpoint> --input '{...}' --out <dir>` (local files as `"@path"`).
+
+## Request body (reference-to-video example)
 
 ```json
 {
-  "model": "seedance-2",
-  "callBackUrl": "",
-  "input": {
-    "prompt": "<your prompt>",
-    "image_input": ["https://your-host.example.com/product.jpg"],
-    "aspect_ratio": "9:16",
-    "duration": 15,
-    "resolution": "720p",
-    "output_format": "mp4"
-  }
+  "prompt": "<your prompt, referencing @Image1 / @Image2>",
+  "image_urls": ["@references/products/product.jpg", "https://cdn.example.com/style.jpg"],
+  "aspect_ratio": "9:16",
+  "duration": "15",
+  "resolution": "720p",
+  "generate_audio": true
 }
 ```
 
-The response is `{code, data: {taskId}}`. Poll `recordInfo` until `state: success`
-and parse `data.resultJson` (JSON-encoded string) for the video URL(s).
+(`"@path"` strings are uploaded by `fal_api.py`; with the connector, upload first and use the returned URL.)
 
 ## API parameters
 
 | Field | Required | Value / Range | Notes |
 |-------|----------|---------------|-------|
-| `model` | yes | `"seedance-2"` | Confirm exact string on the KIE marketplace page. |
-| `input.prompt` | yes | string | 100–260 words sweet spot (see below). |
-| `input.image_input` | no | array of PUBLIC URL strings (up to 14) | PUBLIC URLs only — KIE has no presigned-upload endpoint. Host the image yourself and pass the URL. Positional index 0 maps to `@(img1)` in the prompt, index 1 to `@(img2)`, etc. |
-| `input.aspect_ratio` | no | `"9:16"`, `"16:9"` | Default `9:16` for UGC/social. Verify supported ratios on the marketplace page. |
-| `input.duration` | no | 4–15 (integer seconds) | Continuous range. Default to 15 for full-length clips. |
-| `input.resolution` | no | `"480p"`, `"720p"` | Default `720p`. |
-| `input.output_format` | no | `"mp4"` | Defaults are fine in most cases. |
-| `callBackUrl` | no | URL | Optional webhook for completion. Leave empty to poll. |
-
-**Verify on marketplace before relying on them:** reference-video support, reference-audio
-support, explicit audio-enable toggle. If unsupported on the KIE build of Seedance, lean
-on text-driven dialogue and image references only.
+| `prompt` | yes (text/reference) | string | 100–260 words sweet spot (see below). |
+| `image_url` | yes (image-to-video) | URL | Start frame. `end_image_url` optional. Aspect ratio follows the image. |
+| `image_urls` / `video_urls` / `audio_urls` | reference-to-video | arrays (≤30 images, ≤10 videos, ≤10 audio) | Cite in the prompt as `@Image1`, `@Video1`, `@Audio1` (1-based, in array order). |
+| `aspect_ratio` | no | `auto`, `21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16` | Default `9:16` for UGC/social. |
+| `duration` | no | `"auto"` or `"4"`…`"30"` (string) | Default to `"15"` for full-length clips; up to 30s now. |
+| `resolution` | no | `480p`, `720p`, `1080p`, `4k` | Default `720p`. Higher costs more (priced per video token). |
+| `generate_audio` | no | bool (default `true`) | Native dialogue, SFX, ambience. |
+| `draft` | no | bool | 480p preview + `draft_id`; finish with `bytedance/seedance-2.5/us/draft/complete`. |
+| `return_last_frame` | no | bool | Returns the final frame — use it as the next clip's `image_url` to chain shots. |
 
 ### `@(img1)` reference image mapping
 
-The Seedance prompting templates use `@(img1)` / `@(img2)` / `@(img3)` tokens inline in the
-prompt text to reference product images. On KIE:
+The Seedance templates in this library use `@(img1)` / `@(img2)` tokens. On fal's
+reference-to-video endpoint, write them as **`@Image1` / `@Image2`** and pass the images in
+`image_urls` in the same order (first entry = `@Image1`).
 
-- Pass the corresponding images via the `input.image_input` array (index 0 = `@(img1)`,
-  index 1 = `@(img2)`, etc.).
-- **Images must be PUBLIC URLs.** No file upload. If your image is local, host it on a
-  reachable endpoint (your own CDN/bucket, an image host, etc.) first.
-- **Keep the `@(img1)` tokens in the prompt text.** The model reads them as pointers to
-  the positional reference images. If a generation ignores the reference image, try
-  removing the token and relying solely on the `image_input` array as a fallback.
+- Local files are fine — upload them (or use `"@path"` with `fal_api.py`).
+- If you only have one product image and want it as the opening frame, use
+  `image-to-video` with `image_url` instead and describe the product in the prompt.
 
 Record findings from the first real generation in `MASTER_CONTEXT.md` so future sessions
 benefit from the empirical confirmation.
@@ -145,7 +135,7 @@ If a generation is close but not right, adjust **one element at a time**:
 
 ## Duration and dialogue
 
-Seedance 2 supports **4–15 seconds** (continuous, not an enum). Use the script word count to auto-select:
+Seedance 2.5 supports **4–30 seconds** (any whole second, or `auto`). Use the script word count to auto-select:
 
 | Script word count | Duration |
 |-------------------|----------|
@@ -153,7 +143,11 @@ Seedance 2 supports **4–15 seconds** (continuous, not an enum). Use the script
 | 9–15 words | 6–8s |
 | 16–25 words | 9–12s |
 | 26–35 words | 13–15s |
-| **36+ words** | **Too long** — offer to split into multiple clips |
+| 36–50 words | 16–20s |
+| 51–75 words | 21–30s |
+| **76+ words** | **Too long** — offer to split into multiple clips |
+
+The UGC formulas in this library were tuned for 10–15s clips; past 15s, add beats rather than stretching the existing ones.
 
 For no-dialogue styles (product hero, premium reveal), default to **15s** for maximum visual impact.
 
@@ -177,20 +171,20 @@ If none of the above fit, use the platform guide rules in this file directly and
 
 ### Cross-reference: existing UGC guide
 
-The repo also has [ugc-selfie-style.md](ugc-selfie-style.md) — a cross-model UGC guide for Sora 2 / Veo 3.1. The Seedance-specific [seedance-2-ugc.md](seedance-2-ugc.md) has a richer 9-layer formula optimized for Seedance 2's strengths. Use the Seedance version when generating with `model: "seedance-2"` on KIE.
+The repo also has [ugc-selfie-style.md](ugc-selfie-style.md) — a cross-model UGC guide for Sora 2 / Veo 3.1. The Seedance-specific [seedance-2-ugc.md](seedance-2-ugc.md) has a richer 9-layer formula optimized for Seedance 2's strengths. Use the Seedance version when generating with Seedance 2.5 on fal.
 
 ## Adaptation checklist (all styles)
 
 Before submitting any Seedance 2 prompt, verify:
 
 - [ ] **Word count** — prompt is between 100–260 words
-- [ ] **Duration** — set based on dialogue word count (4–15s) or default 15s for no-dialogue
+- [ ] **Duration** — set based on dialogue word count (4–30s) or default 15s for no-dialogue
 - [ ] **Aspect ratio** — `9:16` (vertical/social) or `16:9` (landscape)
 - [ ] **Motion specificity** — actions describe degree/direction, not just "moves"
 - [ ] **Consistency anchors** — product/outfit described as unchanged across shots
 - [ ] **No forbidden words** — no "cinematic," "professional," "stunning," "8k," "studio," "perfect"
-- [ ] **@(img1) included** — if product image URL is provided, referenced in prompt text
+- [ ] **@Image1 included** — if reference images are passed, each is cited in the prompt text
 - [ ] **Style anchor** — at least one style keyword (documentary, photorealistic, etc.)
 - [ ] **Timestamps** — used for multi-beat sequences to control pacing
-- [ ] **Image URLs are PUBLIC and reachable** — `curl -I` returns 200 for each `input.image_input` entry
-- [ ] **Model string verified** — confirmed on [kie.ai/market](https://kie.ai/market) and recorded in `MASTER_CONTEXT.md`
+- [ ] **References resolvable** — local files exist (they'll be uploaded) or URLs return 200
+- [ ] **Endpoint matches input** — text / image / reference-to-video; confirmed ids recorded in `MASTER_CONTEXT.md`

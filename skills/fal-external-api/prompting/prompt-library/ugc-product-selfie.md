@@ -4,18 +4,18 @@
 
 ## Required inputs
 
-| Input | Source | Role in `input.image_input` |
+| Input | Source | Role in `image_urls` |
 |-------|--------|-----------------------------|
 | **Character hero** | `references/influencers/{name}/01-hero-front.jpg` | Identity — face, hair, build, skin |
 | **Product photo** | `references/products/{product}.png` | What they're holding/using |
 | **Style references** (2-4) | `references/aesthetics/{style}/` | Visual vibe — lighting, framing, quality |
 
-All inputs must be reachable at a public HTTPS URL — KIE does **not** accept base64 or file uploads. Host each file (any CDN / signed URL works) and pass the URLs in `input.image_input`.
+Local files are fine: upload them to fal's CDN (`fal_api.py upload`, `"@path"` in `fal_api.py run --input`, or the image-ad scripts' `--image-url <path>`) and pass the URLs in `image_urls`.
 
 ## Reference image order
 
 ```
-input.image_input = [
+image_urls = [
   "<character_hero_url>",   # position 1: identity anchor
   "<product_url>",          # position 2: product context
   "<style_ref_1_url>",      # position 3+: style/vibe
@@ -24,7 +24,7 @@ input.image_input = [
 ]
 ```
 
-Nano Banana supports up to 14 entries in `input.image_input`. The character hero should always be first (strongest identity signal). 3 style references is the sweet spot — enough to establish the vibe without diluting the character identity.
+Nano Banana supports up to 14 entries in `image_urls`. The character hero should always be first (strongest identity signal). 3 style references is the sweet spot — enough to establish the vibe without diluting the character identity.
 
 ## Prompt formula
 
@@ -108,14 +108,14 @@ should feel raw, unpolished, and authentically amateur.
 3. **Style:** Default to `references/aesthetics/ugc-selfie/` for UGC. If other style folders exist, ask user which vibe. Load 3 images from the chosen style folder (pick the most varied ones if more than 3 exist).
 4. **Scene:** Ask for the scene/setting (bedroom, car, kitchen, outdoors, etc.) and outfit. If the user doesn't specify, pick a natural casual setting.
 
-### Step 2: Host all reference images
+### Step 2: Upload all reference images
 
-Publish every reference image at a public HTTPS URL (any CDN works):
+Upload every local reference image to fal's CDN (or use existing URLs):
 - 1 character hero
 - 1 product photo
 - 2-4 style references (3 is ideal)
 
-Total: 4-6 URLs, passed in order as `input.image_input`.
+Total: 4-6 URLs, passed in order as `image_urls`.
 
 ### Step 3: Compose the prompt
 
@@ -131,18 +131,18 @@ Total: 4-6 URLs, passed in order as `input.image_input`.
 
 ### Step 4: Generate
 
-Call `POST /api/v1/jobs/createTask` with:
-- `model`: `nano-banana-2`
-- `input.prompt`: the composed prompt
-- `input.aspect_ratio`: `9:16`
-- `input.image_input`: array of all hosted reference URLs (character hero first, then product, then style refs)
-- `input.resolution`: `2K`
+Submit to `fal-ai/nano-banana-2/edit` (or `fal-ai/nano-banana-2` with no references; `nano-banana-pro` / `google/nano-banana-3` variants likewise) with:
+- endpoint: `fal-ai/nano-banana-2/edit`
+- `prompt`: the composed prompt
+- `aspect_ratio`: `9:16`
+- `image_urls`: array of all reference URLs (character hero first, then product, then style refs)
+- `resolution`: `2K`
 
-Default to **3 variations** so the user can compare. Fire all 3 in sequence with a small delay, then poll each `taskId` with `GET /api/v1/jobs/recordInfo?taskId={id}` until `state: success`.
+Default to **3 variations** so the user can compare. Fire all 3 in sequence with a small delay, then wait for each `request_id` to reach `COMPLETED` (the scripts / connector handle polling).
 
 ### Step 5: Present and iterate
 
-1. Download all variations from the URLs parsed out of `data.resultJson` into the session outputs folder.
+1. Download all variations from the result `images[].url` into the session outputs folder.
 2. **Open them for the user** using `open <path>` (macOS).
 3. QA each for anatomy issues (hands holding the product are the most common problem area).
 4. Present as a numbered list.
@@ -177,10 +177,10 @@ Style references live in `references/aesthetics/{style}/`. Each folder should co
 
 To add a new style: create the folder, drop in 3-5 reference images, and the agent will automatically use them when you ask for that style.
 
-## Credit cost
+## Cost estimate
 
 ```
-3 variations × Nano Banana 2 = 0.09 credits ($0.90)
+3 variations × Nano Banana 2 (2K) ≈ 3 × $0.08 = ~$0.24 (estimate)
 ```
 
 Plus any retries for QA issues. Show cost and get confirmation before generating.
@@ -197,17 +197,19 @@ Plus any retries for QA issues. Show cost and get confirmation before generating
 
 ## Combining with video
 
-Once the user approves a UGC still, host it and feed the URL into a video model.
+Once the user approves a UGC still, feed its URL (fal result URLs work directly) into a video model.
 
 ### Veo 3.1 (RECOMMENDED for UGC stills → video)
 
-Veo 3.1's image-anchored `generationType`s preserve the starting frame, so the approved face / pose / scene / product placement carry into the video.
+Veo 3.1's image-anchored endpoints preserve the starting frame, so the approved face / pose / scene / product placement carry into the video.
 
-1. Host the approved still at a public HTTPS URL.
-2. `POST /api/v1/veo/generate` with:
-   - `model: "veo3_fast"` (required for `REFERENCE_2_VIDEO`) — or the standard Veo model with `FIRST_AND_LAST_FRAMES_2_VIDEO` if you want an explicit end frame.
+1. Use the approved still's URL (the fal result URL, or upload the local file).
+2. Submit to one of:
+   - `fal-ai/veo3.1/image-to-video` with `image_url: "<still_url>"` (the still is the first frame), or
+   - `fal-ai/veo3.1/reference-to-video` with `image_urls: ["<still_url>"]` (subject consistency), or
+   - `fal-ai/veo3.1/first-last-frame-to-video` with `first_frame_url` + `last_frame_url` for an explicit end frame.
+   - `/fast` variants (e.g. `fal-ai/veo3.1/fast/image-to-video`) cost less per second.
    - `prompt`: dialogue + motion cues
-   - `generationType: "REFERENCE_2_VIDEO"` with `imageUrls: ["<still_url>"]` (single URL), **or** `"FIRST_AND_LAST_FRAMES_2_VIDEO"` with `imageUrls: ["<start_url>", "<end_url>"]`
    - `aspect_ratio`: `9:16`
    - `resolution`: default `720p` — 4K and 1080p show no visible quality difference for UGC-style content and produce 3-8x larger files. Use `1080p` only if the user specifically requests higher resolution.
 3. **Human motion cues (CRITICAL):** Always include at least 3-4 natural movement cues in the prompt. Without these, the video will look like a frozen mannequin staring at camera. Pick from:
@@ -216,16 +218,15 @@ Veo 3.1's image-anchored `generationType`s preserve the starting frame, so the a
    - Body: "shifts weight, leans toward camera for emphasis, adjusts grip on the product"
    - Scene motion: "takes a small step, turns the product to show another angle"
 4. **ALWAYS end prompt with:** `"No subtitles, no captions, no text overlays."`
-5. Poll `GET /api/v1/veo/record-info?taskId={id}` — `successFlag: 1` means ready, then parse `data.info.resultUrls`.
+5. Wait for `COMPLETED`; the video is `video.url` in the result.
 6. See [ugc-selfie-style.md](ugc-selfie-style.md) for full UGC video prompting formula and cue library.
 
-### Sora 2 (use with care for UGC stills → video)
+### Seedance 2.5 (longer UGC clips; replaces Sora 2, which is retired on fal)
 
-`sora-2-image-to-video` treats the image as a concrete starting frame, but Sora 2 still has more motion freedom than Veo's `REFERENCE_2_VIDEO` mode, so the character's face and scene can drift more than you'd expect.
+`bytedance/seedance-2.5/us/image-to-video` treats the image as the starting frame, but has more motion freedom than Veo's reference mode, so the face and scene can drift a bit more.
 
-**Use Sora 2 when:**
-- You need longer duration and can tolerate some drift from the still
-- You want Sora 2's motion interpretation (more cinematic, less literal)
-- You're generating from a text prompt with the image as guidance
+**Use Seedance 2.5 when:**
+- You need longer duration (up to 30s) and can tolerate some drift from the still
+- You want multi-reference control (`/reference-to-video` with `image_urls`, cited as `@Image1`, `@Image2`)
 
-Route: `POST /api/v1/jobs/createTask` with `model: "sora-2-image-to-video"` and `input.image_input: ["<still_url>"]`.
+Route: `bytedance/seedance-2.5/us/image-to-video` with `image_url: "<still_url>"` (optional `end_image_url`), `duration` `"auto"` or `"4"`–`"30"`.

@@ -38,7 +38,7 @@ Sets the technical foundation. Always leads the prompt.
 
 | Variable | Options | Notes |
 |----------|---------|-------|
-| `DURATION` | 15 seconds, 10 seconds | 15s is the Seedance 2 maximum. Use 10s for punchier clips with less dialogue. |
+| `DURATION` | 15 seconds, 10 seconds | 15s is the sweet spot this formula was tuned for (Seedance 2.5 allows up to 30s — add beats if you go longer). Use 10s for punchier clips with less dialogue. |
 
 **Duration guide — dialogue must fit the runtime at natural speaking pace:**
 
@@ -400,7 +400,7 @@ he actually uses, not selling you anything.
 
 When building a new prompt, verify each layer:
 
-- [ ] **Format header** — duration (max 15s), style, device, lighting source, camera angle all specified
+- [ ] **Format header** — duration (10–15s recommended; 30s max on Seedance 2.5), style, device, lighting source, camera angle all specified
 - [ ] **Person** — described with natural imperfections, not a model casting call
 - [ ] **Skin texture** — at least 2 reality cues included (pores, unevenness, shine, shadows)
 - [ ] **Setting** — 3+ specific clutter objects, atmosphere word

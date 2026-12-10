@@ -1,4 +1,4 @@
-# Creative brief playbook (KIE.ai)
+# Creative brief playbook (fal.ai)
 
 Use this **before** opening a model-specific file in `prompting/prompt-library/`.
 
@@ -17,11 +17,11 @@ Use this **before** opening a model-specific file in `prompting/prompt-library/`
 - Name the **subject**, **setting**, **camera / motion**, **lighting**, **style**, and **audio mood** when the API or workflow supports audio (per vendor guide).
 - If the user gave a vague adjective (“premium,” “fun”), **translate** into visual specifics (materials, wardrobe, locations, pace).
 
-## 3. Map the brief to KIE
+## 3. Map the brief to fal
 
-1. Pick the **API route** and **`model` string** using `SKILL.md` decision tree and [reference.md](../reference.md).
-2. Open the matching **`prompting/prompt-library/*.md`** for **Veo 3.1**, **Sora 2**, **Kling**, or **Nano Banana** and align wording with that vendor’s guide (linked in each file).
-3. If the workflow needs reference images, confirm the user has **hosted URLs** (KIE uses `imageUrls` / `image_input` — no presigned upload flow). See `SKILL.md` → *Reference images: hosted URLs, not file uploads*.
+1. Pick the **fal endpoint ID** using `SKILL.md` decision tree and [reference.md](../reference.md).
+2. Open the matching **`prompting/prompt-library/*.md`** for **Veo 3.1**, **Seedance 2.5**, **Kling 3.0**, **Nano Banana**, or **GPT Image** (Sora 2 is retired on fal) and align wording with that vendor’s guide (linked in each file).
+3. If the workflow needs reference images, local files are fine — the scripts upload them to fal's CDN (uploaded files are reachable by link, so mention that before uploading anything private). See `SKILL.md` → *Reference images*.
 
 ## 4. Merge with project memory
 
@@ -31,6 +31,6 @@ If `MASTER_CONTEXT.md` (repo root) lists brand voice, banned phrases, or winning
 
 - [ ] Required JSON fields present per [reference.md](../reference.md).
 - [ ] Prompt matches the **vendor guide style** for the chosen model.
-- [ ] No secrets in the request body (only hosted URLs and creative text).
+- [ ] No secrets in the request body (only reference URLs and creative text).
 - [ ] User confirmed aspect ratio and duration where enums apply.
-- [ ] Any reference image is a reachable URL (not a local file path or base64 unless tested).
+- [ ] Any reference image is a reachable URL or a local file the script will upload.

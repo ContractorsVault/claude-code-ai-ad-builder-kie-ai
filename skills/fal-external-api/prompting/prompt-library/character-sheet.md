@@ -2,9 +2,9 @@
 
 **Use when:** The user wants to create a new AI influencer from scratch by describing them in plain English. Generates a 10-image character sheet (multiple angles, white background) that becomes the reference set for all future generations with that character.
 
-**Model:** Nano Banana 2 (default), Nano Banana Pro, or Nano Banana Edit via KIE's `/api/v1/jobs/createTask`. Up to 14 reference URLs in `input.image_input` for tight cross-angle continuity. **This is the default character-sheet workflow** — start here for pure photoreal AI-influencer use.
+**Model:** Nano Banana 2 (default), Nano Banana Pro, or Nano Banana 3 on fal (`fal-ai/nano-banana-2[/edit]`, `fal-ai/nano-banana-pro[/edit]`, `google/nano-banana-3[/edit]`). Up to 14 reference URLs in `image_urls` for tight cross-angle continuity. **This is the default character-sheet workflow** — start here for pure photoreal AI-influencer use.
 
-**See also:** [character-sheet-gpt-image-2.md](character-sheet-gpt-image-2.md) — the same workflow on **ChatGPT Image 2** via KIE's dedicated `/api/v1/gpt4o-image/generate` endpoint. 5-`filesUrl` cap, `size: "2:3"` only, stronger text anchoring needed for identity continuity. Pick that one for editorial / stylized brand looks or A/B comparison runs.
+**See also:** [character-sheet-gpt-image-2.md](character-sheet-gpt-image-2.md) — the same workflow on **ChatGPT Image** (GPT Image 2.6 on fal). Up to 16 refs, any aspect ratio, stronger text anchoring needed for identity continuity. Pick that one for editorial / stylized brand looks or A/B comparison runs.
 
 ## Required flow (do NOT skip steps)
 
@@ -13,7 +13,7 @@
 3. Agent presents the expanded prompt for user review (Step 2)
 4. **Generate 1 hero front portrait** (Step 3)
 5. **User approves the hero image** — do NOT skip this step
-6. **Generate 9 remaining angles** using the hero as `input.image_input` (Step 4)
+6. **Generate 9 remaining angles** using the hero as `image_urls` (Step 4)
 7. **QA all images** (Step 5)
 8. **Save to `references/influencers/`** using the naming convention (Step 6)
 
@@ -54,12 +54,12 @@ Show the user:
 This is the anchor image that defines the character. All other angles will reference it. **Use a full-body shot as the hero** — this gives the model complete visual context (face, hair, build, clothing, shoes, proportions) so every subsequent angle stays consistent. A medium portrait forces the model to invent the lower half for full-body angles.
 
 1. Compose the hero prompt: prepend `"Full body front view, head to toe."` to the base prompt, add `"She/He looks directly at camera with a warm, confident expression. Relaxed stance, weight on one hip. Camera at eye level, soft even studio lighting from both sides."` Include the full outfit (e.g., jeans + white sneakers) in the hero prompt since this is the full-body reference.
-2. Call `POST /api/v1/jobs/createTask` with:
+2. Submit to `fal-ai/nano-banana-2/edit` (or `fal-ai/nano-banana-2` with no references; `nano-banana-pro` / `google/nano-banana-3` variants likewise) with:
    - `model`: `nano-banana-2` (default) or `nano-banana-pro` (Pro)
-   - `input.prompt`: the hero prompt
-   - `input.aspect_ratio`: `9:16`
-   - `input.resolution`: `2K` (good default for character reference work)
-3. Poll `GET /api/v1/jobs/recordInfo?taskId={id}` until `state: success`, then parse `data.resultJson` for the image URL.
+   - `prompt`: the hero prompt
+   - `aspect_ratio`: `9:16`
+   - `resolution`: `2K` (good default for character reference work)
+3. Wait for `COMPLETED`; the image URL is `images[0].url` in the result (the scripts / connector download it for you).
 4. **Post-generation QA:** Inspect for anatomy defects per [nano-banana.md](nano-banana.md). Regenerate with refined prompt if needed (up to 2 retries).
 5. Download the image to the character's `references/influencers/` folder and **open it for the user** using `open <path>` (macOS) so they can review it at full resolution in Preview.
 6. **Wait for explicit user approval.** This is the character — if they don't like it, iterate before generating 9 more images. Do NOT proceed without approval.
@@ -68,17 +68,17 @@ This is the anchor image that defines the character. All other angles will refer
 
 Once the hero is approved:
 
-1. Host the approved hero image at a publicly reachable HTTPS URL (any CDN / signed URL works — KIE does not accept base64 or file uploads; it reads the image over HTTP from the URL you pass).
+1. Use the approved hero's fal result URL (or upload the saved local file with `fal_api.py upload`).
 2. For each of the 9 remaining angles, compose a prompt that:
    - Starts with the angle description
    - References the hero: `"The exact same person from the reference image — same face, same {hair description}, same {distinguishing features}, same {eye color} eyes, same {build} build, same {clothing}."`
    - Specifies white studio background, photorealistic
    - Includes angle-specific lighting and pose
-3. Call `POST /api/v1/jobs/createTask` for each with:
-   - Same `model`, `input.aspect_ratio`, `input.resolution` as hero
-   - `input.image_input`: `["<hero_hosted_url>"]`
-   - `input.prompt`: the angle-specific prompt
-4. Fire all 9 in sequence (not parallel — to avoid rate limits), poll all concurrently.
+3. Submit to `fal-ai/nano-banana-2/edit` for each with:
+   - Same `model`, `aspect_ratio`, `resolution` as hero
+   - `image_urls`: `["<hero_url>"]`
+   - `prompt`: the angle-specific prompt
+4. Fire all 9 (parallel is fine on fal; stagger slightly), then wait for all of them.
 5. QA each image per [nano-banana.md](nano-banana.md).
 
 ### The 10 angles
@@ -148,22 +148,22 @@ Files are zero-padded and named by angle:
 10-above-angle.jpg
 ```
 
-`01-hero-front.jpg` is always the approved anchor image. The agent should use this as the primary `input.image_input` entry when generating new content with this influencer.
+`01-hero-front.jpg` is always the approved anchor image. The agent should use this as the primary `image_urls` entry when generating new content with this influencer.
 
 ### After saving
 
 - Store the 10 images in the character folder under `references/influencers/` and also in the session outputs directory (`outputs/{date}-{slug}/`) so the run is self-contained.
 - **Open the full character folder** for the user using `open <folder_path>` (macOS) so they can review all 10 images at full resolution
 - Present results as a numbered list showing all 10 angles
-- Note total credits used
+- Note the total estimated cost
 
-## Credit cost
+## Cost estimate
 
 ```
-Hero image:     1 × Nano Banana 2 = 0.03 credits
-9 angle images: 9 × Nano Banana 2 = 0.27 credits
+Hero image:     1 × Nano Banana 2 ≈ $0.08
+9 angle images: 9 × Nano Banana 2 ≈ $0.72
 ────────────────────────────────────────────────
-Total:          10 generations     = 0.30 credits
+Total:          10 generations     ≈ $0.80 (estimate)
 ```
 
 Plus any QA retry generations (0.03 each). Show the cost breakdown and get user confirmation before generating.
@@ -174,10 +174,10 @@ Once a character sheet exists in `references/influencers/`, it can be used as in
 
 - **Product showcase** ([product-showcase.md](product-showcase.md)) — use the hero image + product photo to generate the influencer holding the product
 - **Influencer recreation** ([influencer-recreation.md](influencer-recreation.md)) — skip the "analyze reference" step since the character already exists
-- **Video generation** — pass the hero (or any angle) as a hosted URL in `imageUrls` for Veo 3.1 (`REFERENCE_2_VIDEO` or `FIRST_AND_LAST_FRAMES_2_VIDEO`) or in `input.image_input` for Sora 2 (`sora-2-image-to-video`)
+- **Video generation** — pass the hero (or any angle) URL to Veo 3.1 (`fal-ai/veo3.1/reference-to-video` `image_urls`, or `/first-last-frame-to-video`) or Seedance 2.5 (`/image-to-video` `image_url`, `/reference-to-video` `image_urls`)
 - **UGC selfie-style** ([ugc-selfie-style.md](ugc-selfie-style.md)) — use character sheet images as references, combine with UGC prompting formulas
 
-When referencing an existing character, load `01-hero-front.jpg` as the primary reference (host it and pass the URL). For maximum consistency, host multiple angles from the folder and add their URLs to `input.image_input` (up to 14 supported by Nano Banana).
+When referencing an existing character, load `01-hero-front.jpg` as the primary reference (upload it and pass the URL). For maximum consistency, upload multiple angles from the folder and add their URLs to `image_urls` (up to 14 supported by Nano Banana).
 
 ## Example
 

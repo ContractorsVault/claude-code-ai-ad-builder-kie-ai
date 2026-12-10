@@ -1,15 +1,15 @@
 ## This repo specifically
 
-- **API:** KIE.ai (`https://api.kie.ai`).
-- **Auth:** Bearer token via `KIE_API_KEY` (single token, no pre-encoded header).
+- **API:** fal.ai (queue: `https://queue.fal.run/{endpoint_id}`). Migrated from KIE.ai on 2026-12-10; docs under `shared/` still describe KIE endpoints — translate them with *Shared skills on fal* in `skills/fal-external-api/SKILL.md`.
+- **Auth:** `Authorization: Key $FAL_KEY` (or the fal MCP connector when connected).
 - **Skills:**
-  - `kie-external-api` — main API reference (Veo/Sora/Nano Banana endpoints, auth, polling, jobs vs first-party paths).
-  - `generate-youtube-thumbnail` — YouTube thumbnail batch workflow on top of Nano Banana 2.
-  - **Image-ad ecosystem** (3 skills + shared 37-template library) — see [shared/skills/image-ad-prompting/OVERVIEW.md](shared/skills/image-ad-prompting/OVERVIEW.md):
-    - `chatgpt-image-ad` — generate via KIE's dedicated `/api/v1/gpt4o-image/generate` endpoint (typography / UI-mimicry creatives).
-    - `nano-banana-image-ad` — generate via KIE `nano-banana-2`/`-pro`/`-edit` (photoreal / lifestyle creatives).
-    - `image-ad-clone` — single backend-agnostic skill that reverse-engineers existing ads into reusable templates (asks which backend to validate against at Phase 1; optionally cross-validates at Phase 8).
-- **Setup check:** `./scripts/check-kie-env.sh`.
-- **Reference images:** KIE has no presigned-upload flow. Hosted public URLs only — see *Image hosting* in MASTER_CONTEXT.md.
-- **Logging:** Log every generation call to `logs/kie-api.jsonl` (schema in `logs/README.md`).
-- **Dashboards:** [kie.ai/logs](https://kie.ai/logs) · [kie.ai/api-key](https://kie.ai/api-key) · [kie.ai/pricing](https://kie.ai/pricing) · [kie.ai/market](https://kie.ai/market).
+  - `fal-external-api` — main API reference (model map, queue, uploads, costs) + `scripts/fal_api.py` generic runner / uploader.
+  - `generate-youtube-thumbnail` — YouTube thumbnail batch workflow on Nano Banana 2.
+  - **Image-ad ecosystem** (3 skills + shared template library) — see [shared/skills/image-ad-prompting/OVERVIEW.md](shared/skills/image-ad-prompting/OVERVIEW.md):
+    - `chatgpt-image-ad` — GPT Image 2.6 on fal (`openai/gpt-image-2.6/flare/*`) for typography / UI-mimicry creatives.
+    - `nano-banana-image-ad` — Nano Banana 2 / Pro / 3 on fal for photoreal / lifestyle creatives.
+    - `image-ad-clone` — reverse-engineers existing ads into reusable templates (asks which backend at Phase 1; optionally cross-validates at Phase 8).
+- **Setup check:** `./scripts/check-fal-env.sh`.
+- **Reference images:** local files are uploaded to fal's CDN automatically; URLs also work.
+- **Logging:** Every generation is logged to `logs/fal-api.jsonl` (schema in `logs/README.md`).
+- **Dashboards:** [fal.ai/dashboard/usage-billing](https://fal.ai/dashboard/usage-billing) · [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys) · [fal.ai/pricing](https://fal.ai/pricing) · [fal.ai/models](https://fal.ai/models).

@@ -1,19 +1,19 @@
 # Influencer recreation from reference image
 
-**Use when:** The user provides a photo of an influencer (or themselves) and wants to recreate that person in AI-generated content via KIE.ai.
+**Use when:** The user provides a photo of an influencer (or themselves) and wants to recreate that person in AI-generated content via fal.ai.
 
 ## Required flow (do NOT skip steps)
 
 1. User provides a reference image
 2. Agent analyzes the image (Step 1 below)
 3. Agent writes a Nano Banana-style recreation prompt (Step 2)
-4. **Generate a still image** using `POST /api/v1/jobs/createTask` with a Nano Banana `model`
+4. **Generate a still image** with Nano Banana on fal (`fal-ai/nano-banana-2/edit`)
 5. **User approves** the still image
 6. **Only after approval** → generate video using the approved image as a Veo 3.1 / Sora 2 starting frame
 
-**KIE route for image:** `POST /api/v1/jobs/createTask` with `model: "nano-banana-2"` (or `nano-banana-pro`) and the reference photo passed as a hosted URL in `input.image_input`. Poll `GET /api/v1/jobs/recordInfo?taskId={id}` until `state: success`, then parse `data.resultJson` for the result URLs.
+**fal route for image:** `fal-ai/nano-banana-2/edit` (or `fal-ai/nano-banana-pro/edit`) with the reference photo in `image_urls` (local files are uploaded automatically by the scripts). The result is `images[0].url`.
 
-**KIE route for video (after approval):** Host the approved still at a public HTTPS URL → `POST /api/v1/veo/generate` with the URL in `imageUrls` and `generationType: "REFERENCE_2_VIDEO"` (for Veo 3.1), **or** `POST /api/v1/jobs/createTask` with `model: "sora-2-image-to-video"` and the URL in `input.image_input` (for Sora 2).
+**fal route for video (after approval):** pass the approved still's URL to `fal-ai/veo3.1/reference-to-video` (`image_urls`) or `fal-ai/veo3.1/image-to-video` (`image_url`) for Veo 3.1, **or** `bytedance/seedance-2.5/us/image-to-video` (`image_url`) for Seedance 2.5. (Sora 2 is retired on fal.)
 
 ## Workflow
 
@@ -92,15 +92,15 @@ Show the user:
 Once the user approves the prompt:
 
 1. Read **[nano-banana.md](nano-banana.md)** and follow the vendor guide's formula.
-2. Host the reference image at a publicly reachable HTTPS URL (KIE does not accept base64 or file uploads — it fetches references over HTTP).
+2. Upload the reference image if it's a local file (`fal_api.py upload`, or pass the path to the image-ad script's `--image-url`).
 3. Auto-upscale the image if needed before hosting (see SKILL.md "Image handling: auto-upscale small inputs").
-4. Call `POST /api/v1/jobs/createTask` with:
+4. Submit to `fal-ai/nano-banana-2/edit` (or `fal-ai/nano-banana-2` with no references; `nano-banana-pro` / `google/nano-banana-3` variants likewise) with:
    - `model` — default **`nano-banana-2`**; use **`nano-banana-pro`** if the user asked for **Nano Banana Pro** (see [nano-banana.md](nano-banana.md))
-   - `input.prompt` — the Nano Banana-aligned recreation prompt
-   - `input.aspect_ratio` — match the reference image or user preference
-   - `input.image_input` — `["<hosted_url_of_reference>"]` (improves consistency)
-   - `input.resolution` — `2K` is a good default; bump to `4K` if the user needs print-grade detail
-5. Poll `GET /api/v1/jobs/recordInfo?taskId={id}` until `state: success`.
+   - `prompt` — the Nano Banana-aligned recreation prompt
+   - `aspect_ratio` — match the reference image or user preference
+   - `image_urls` — `["<reference_url>"]` (improves consistency)
+   - `resolution` — `2K` is a good default; bump to `4K` if the user needs print-grade detail
+5. Wait for `COMPLETED` (scripts / connector poll for you); the image is `images[0].url`.
 6. **Post-generation QA:** Visually inspect the still (see [nano-banana.md](nano-banana.md) — Post-generation QA and Regeneration loop). If you see defects (extra fingers, bad hands, etc.), regenerate with a refined prompt — up to **2** retries after the first attempt. **Do not show the user a still as "the result" until QA passes or retries are exhausted** (if still bad after retries, explain and show attempts).
 7. Save the generated image(s) into the session outputs directory (`outputs/{date}-{slug}/`) alongside the prompt text so the run is reproducible.
 8. Retrieve the image URL for the **QA-passed** (or best-effort) still and **show it to the user** next to the original reference.
@@ -109,16 +109,18 @@ Once the user approves the prompt:
 
 - Show the recreation result alongside the original reference — **after** internal QA and any auto-retries above.
 - **Wait for explicit user approval** before proceeding to video.
-- If the user is not satisfied, iterate on the prompt and regenerate (this is separate from automatic QA retries; follow credit confirmation rules in SKILL.md for new user-directed generations).
+- If the user is not satisfied, iterate on the prompt and regenerate (this is separate from automatic QA retries; follow the cost confirmation rules in SKILL.md for new user-directed generations).
 
 ### Step 6: Generate video from approved image
 
 Only after the user says the still looks good:
 
-1. Host the approved image at a publicly reachable HTTPS URL.
-2. For **Veo 3.1:** `POST /api/v1/veo/generate` with `imageUrls: ["<url>"]` and `generationType: "REFERENCE_2_VIDEO"` (requires `model: "veo3_fast"`), or use `FIRST_AND_LAST_FRAMES_2_VIDEO` with two URLs if you want to control start and end beats.
-3. For **Sora 2:** `POST /api/v1/jobs/createTask` with `model: "sora-2-image-to-video"` and `input.image_input: ["<url>"]`.
-4. Poll until the job reports success, save the result, and return watch/download URLs.
+1. Use the approved image's URL (the fal result URL works directly).
+2. Pick a video endpoint:
+   - **Veo 3.1:** `fal-ai/veo3.1/image-to-video` with `image_url: "<url>"`, `fal-ai/veo3.1/reference-to-video` with `image_urls: ["<url>"]` (subject consistency), or `fal-ai/veo3.1/first-last-frame-to-video` with `first_frame_url` + `last_frame_url` for a controlled end beat.
+   - **Seedance 2.5:** `bytedance/seedance-2.5/us/image-to-video` with `image_url: "<url>"` (optional `end_image_url`) — longest clips (up to 30s).
+   - **Kling 3.0:** `fal-ai/kling-video/v3/pro/image-to-video` with `start_image_url: "<url>"`.
+3. Wait for `COMPLETED`, download `video.url`, and return the local path and URL.
 
 ## Example
 
@@ -142,5 +144,5 @@ sheen on blouse. Photorealistic.
 ## Tips for consistency across multiple generations
 
 - Save the approved prompt text in `MASTER_CONTEXT.md` under a heading like **"Influencer: [name/alias]"** so future sessions can reuse it without re-analyzing.
-- When generating video from the recreation, re-host the approved Nano Banana image and pass the URL into Veo 3.1 (`imageUrls` + `generationType`) or Sora 2 (`sora-2-image-to-video` with `input.image_input`). See [reference.md](../../reference.md) for the exact payload shapes.
+- When generating video from the recreation, pass the approved Nano Banana image's URL into Veo 3.1 (`/image-to-video` or `/reference-to-video`) or Seedance 2.5 (`/image-to-video`). See [reference.md](../../reference.md) for the exact payload shapes.
 - Small wording changes between generations will drift the face. Keep the core description **frozen** and only vary pose, clothing, or setting in subsequent prompts.

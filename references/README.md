@@ -1,6 +1,6 @@
 # Reference images
 
-Drop reference images here for the agent to use when generating Nano Banana stills, Veo 3.1 start frames, and other KIE AI outputs. The agent checks this folder automatically.
+Drop reference images here for the agent to use when generating Nano Banana stills, Veo 3.1 start frames, and other fal.ai outputs. The agent checks this folder automatically.
 
 ## Folder structure
 
@@ -48,7 +48,7 @@ The agent uses `01-hero-front.jpg` as the primary reference and can load all 10 
 ### `products/`
 Product photos for showcase videos and product hero images.
 - Different angles, packaging, in-use shots, flat lays
-- The agent uploads these via KIE file upload and uses them as `image_input` references
+- The agent uploads these to fal's CDN (reachable by link) and passes them as `image_urls` references
 - Tip: clean backgrounds (white/neutral) produce the best results
 
 ### `aesthetics/`

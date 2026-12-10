@@ -14,16 +14,17 @@ description: >
 
 Someone found a video style they love. Your job is to deconstruct it into a reusable
 prompting template — a formula they can plug any product, person, or setting into and
-get that same style back from Seedance 2 on KIE.ai.
+get that same style back from Seedance 2.5 on fal.ai.
 
-**Critical constraint: Seedance 2 has a 15-second maximum per clip.** The reference
-video may be longer than 15 seconds (often 30-60s). Your template must be designed
+**Design constraint: templates target 15-second clips.** Seedance 2.5 on fal accepts
+4–30s (or `"auto"`), but longer clips cost more and drift more, so 15s is the default
+unit. The reference video may be longer (often 30-60s). Your template must be designed
 for 15-second output — which means distilling the style's essence into what can be
 captured in a single 15-second clip, and providing a multi-clip strategy for recreating
 the full effect of longer-form styles across a series of clips.
 
 The output is NOT a single prompt. It's a **template skill** saved to
-`skills/kie-external-api/prompting/prompt-library/` that works the same way
+`skills/fal-external-api/prompting/prompt-library/` that works the same way
 [seedance-2-ugc.md](../prompt-library/seedance-2-ugc.md) works — a documented formula
 with layers, variables, options, and examples that the agent can use to generate unlimited
 prompts in that style.
@@ -43,7 +44,7 @@ prompts in that style.
 Run the extraction script:
 
 ```bash
-bash "skills/kie-external-api/prompting/analyze-video/scripts/extract-frames.sh" "<video_path>" "/tmp/video-analysis" <num_frames>
+bash "skills/fal-external-api/prompting/analyze-video/scripts/extract-frames.sh" "<video_path>" "/tmp/video-analysis" <num_frames>
 ```
 
 Frame count by duration:
@@ -247,7 +248,7 @@ the prompt. Always include the standard Seedance 2 checks from seedance-2.md.]
 
 ### Key principles for the template
 
-- **Every prompt is 15 seconds.** This is a hard constraint from Seedance 2. The template
+- **Every prompt is 15 seconds.** Seedance 2.5 allows up to 30s, but 15s is this repo's template unit (cost and drift). The template
   must produce prompts that fit within 15 seconds — max 3 beats, max 2-3 spoken lines.
   If the style needs more, the template should include a multi-clip strategy showing how
   to split across 2-3 separate 15-second prompts.
@@ -266,8 +267,8 @@ the prompt. Always include the standard Seedance 2 checks from seedance-2.md.]
 
 - **Include a `@(img1)` product image reference** in the template pattern. The `@(img1)`
   token is a Seedance prompt-level convention — it tells the model to look at the first
-  reference image. On KIE, the corresponding URLs live in `input.image_input[0]`,
-  `input.image_input[1]`, etc. (indexed positionally).
+  reference image. On fal's Seedance 2.5 `reference-to-video`, write it as `@Image1`,
+  `@Image2`, … — they map to `image_urls[0]`, `image_urls[1]`, etc. (positional).
 
 - **Preserve the voice of the style.** If the original uses specific types of filler words,
   specific sentence structures, specific energy patterns — encode those into the template's
@@ -285,7 +286,7 @@ the prompt. Always include the standard Seedance 2 checks from seedance-2.md.]
 
 ## Step 6: Save and present
 
-1. Save the template to `skills/kie-external-api/prompting/prompt-library/seedance-2-<style-name>.md`
+1. Save the template to `skills/fal-external-api/prompting/prompt-library/seedance-2-<style-name>.md`
 2. Print a summary to the conversation:
    - What style was identified
    - The key layers/structure
@@ -296,98 +297,67 @@ the prompt. Always include the standard Seedance 2 checks from seedance-2.md.]
 If they say yes, generate a prompt for a different product/person/setting than the
 source video — this validates the template is genuinely reusable.
 
-## Step 7: Submit to KIE API
+## Step 7: Submit to fal
 
-After generating and saving a prompt, offer to submit it to KIE.ai for video generation.
+After generating and saving a prompt, offer to submit it to fal.ai for video generation.
 
-**Endpoint:** `POST https://api.kie.ai/api/v1/jobs/createTask`
-**Auth:** `Authorization: Bearer $KIE_API_KEY`
+**Endpoints (Seedance 2.5, US):**
+- `bytedance/seedance-2.5/us/image-to-video` — one product image as the first frame (`image_url`, optional `end_image_url`).
+- `bytedance/seedance-2.5/us/reference-to-video` — several refs (`image_urls`, plus optional `video_urls` / `audio_urls`), cited in the prompt as `@Image1`, `@Video1`, `@Audio1`.
+- `bytedance/seedance-2.5/us/text-to-video` — no product image.
+- Cheaper Flash tier: see `skills/fal-external-api/reference.md`.
 
-> **Verify the exact Seedance model string on the [KIE marketplace page](https://kie.ai/market)
-> before firing. Record the confirmed model string in `MASTER_CONTEXT.md`.** The likely
-> value is `seedance-2`.
+**Auth:** `Authorization: Key $FAL_KEY` (handled by the script or the fal MCP connector).
 
-**Request body:**
+**Run it with the repo script** (uploads local files, polls, downloads, logs to `logs/fal-api.jsonl`):
 
-```json
-{
-  "model": "seedance-2",
-  "callBackUrl": "",
-  "input": {
-    "prompt": "<the-generated-prompt>",
-    "image_input": ["https://your-host.example.com/product.jpg"],
-    "aspect_ratio": "9:16",
-    "duration": 15,
-    "resolution": "720p",
-    "output_format": "mp4"
-  }
-}
+```bash
+python3 skills/fal-external-api/scripts/fal_api.py run bytedance/seedance-2.5/us/reference-to-video \
+  --input '{"prompt": "<the-generated-prompt>", "image_urls": ["@references/products/product.jpg"], "aspect_ratio": "9:16", "duration": "15", "resolution": "720p"}' \
+  --out outputs/ --name <style-name>
 ```
 
-**Reference image handling on KIE:**
-
-- KIE requires PUBLIC URLs for reference images — there is no presigned upload flow.
-- Host the image on any reachable URL (your own CDN/bucket, an image host, etc.), then
-  pass the URL as a string inside `input.image_input`.
-- `@(img1)` in the prompt text maps to `input.image_input[0]`, `@(img2)` to
-  `input.image_input[1]`, and so on (positional indexing).
-- Up to 14 reference images supported.
-
-**Reference videos / reference audios:** KIE's Seedance offering may not expose
-reference-video or reference-audio inputs. Verify on the
-[KIE marketplace page](https://kie.ai/market) — if unsupported, fall back to a single
-reference image plus descriptive prompt text.
+`"@path"` strings are uploaded to fal's CDN and replaced with URLs. Uploaded files are
+reachable by link — mention that before uploading anything private.
 
 **Before submitting:**
 
-1. Host the product image at a reachable URL and put that URL in `input.image_input`.
-2. Decide on aspect ratio (`9:16` for vertical/social, `16:9` for landscape), resolution, duration.
-3. Show the credit cost estimate from MASTER_CONTEXT.md and wait for confirmation.
-4. Submit via the API. Response is `{code, data: {taskId}}`.
-5. Poll `GET https://api.kie.ai/api/v1/jobs/recordInfo?taskId=<taskId>` until `state` is
-   `success` or `fail`. Intermediate states: `waiting`, `queuing`, `generating`.
-6. On success, parse `data.resultJson` (a JSON-encoded string) to get the video URL.
-7. Download to `outputs/` and surface the URL plus the [kie.ai/logs](https://kie.ai/logs) link.
+1. Pick the endpoint (image-to-video for one product shot, reference-to-video for several refs).
+2. Decide on aspect ratio (`9:16` for vertical/social, `16:9` for landscape), resolution, duration (`"4"`–`"30"` or `"auto"`).
+3. Show a USD cost **estimate** (connector `estimate_cost`, or *Model costs* in `MASTER_CONTEXT.md`) and wait for confirmation.
+4. Submit. If you poll by hand, poll the same `status_url` until `COMPLETED` — never resubmit to recover a request.
+5. The result is `video.url`. Download to `outputs/` and point the user to fal.ai/dashboard/usage-billing for the exact charge.
 
 **For multi-clip series**, submit each clip separately and present all results together.
 
 Include this API submission section in every template you generate:
 
 ```markdown
-## Submitting to KIE
+## Submitting to fal
 
 After filling in the template and generating your prompt:
 
-1. Host your product image at a reachable URL (no presigned upload on KIE).
-2. Submit via `POST https://api.kie.ai/api/v1/jobs/createTask`:
+1. Use a local product image path prefixed with `@` (uploaded automatically), or put an existing `https://` URL in `image_urls` without the `@`.
+2. Run:
 
-\```json
-{
-  "model": "seedance-2",
-  "callBackUrl": "",
-  "input": {
-    "prompt": "<your-filled-prompt>",
-    "image_input": ["<public-product-image-url>"],
-    "aspect_ratio": "9:16",
-    "duration": 15,
-    "resolution": "720p",
-    "output_format": "mp4"
-  }
-}
+\```bash
+python3 skills/fal-external-api/scripts/fal_api.py run bytedance/seedance-2.5/us/reference-to-video \
+  --input '{"prompt": "<your-filled-prompt>", "image_urls": ["@<local-product-image-path>"], "aspect_ratio": "9:16", "duration": "15", "resolution": "720p"}' \
+  --out outputs/
 \```
 
-3. Poll `GET https://api.kie.ai/api/v1/jobs/recordInfo?taskId=<taskId>` until `state: success`.
-4. Parse `data.resultJson` to extract the video URL and download.
+3. The script waits for the result, downloads `video.url`, and logs to `logs/fal-api.jsonl`.
 
-For multi-clip series, submit each clip as a separate API call.
+For multi-clip series, submit each clip as a separate run.
 ```
 
 ## File map
 
 ```
-skills/kie-external-api/
+skills/fal-external-api/
 ├── SKILL.md                              ← main skill (decision tree, execution checklist)
-├── reference.md                          ← API routes, job schemas, polling
+├── reference.md                          ← fal endpoints, queue, uploads, prices
+├── scripts/fal_api.py                    ← generic fal runner (run / upload / check)
 ├── prompting/
 │   ├── guide.md                          ← marketing brief → API
 │   ├── analyze-video/
@@ -395,13 +365,13 @@ skills/kie-external-api/
 │   │   └── scripts/
 │   │       └── extract-frames.sh         ← ffmpeg frame + audio extraction
 │   └── prompt-library/
-│       ├── seedance-2.md                 ← Seedance 2 model guide (platform rules)
+│       ├── seedance-2.md                 ← Seedance 2.5 model guide (platform rules)
 │       ├── seedance-2-ugc.md             ← 9-layer UGC formula
 │       ├── seedance-2-premium-reveal.md  ← dark-void premium reveal
 │       ├── seedance-2-product-hero.md    ← elemental product hero
 │       ├── seedance-2-studio-lookbook.md ← studio lookbook with voiceover
 │       ├── seedance-2-feature-walkthrough.md ← feature walkthrough demo
-│       ├── sora-2.md                     ← Sora 2 guide
+│       ├── sora-2.md                     ← Sora 2 (retired on fal — prompt craft only)
 │       ├── veo-3-1.md                    ← Veo 3.1 guide
 │       ├── kling-3.md                    ← Kling 3.0 guide
 │       └── ...                           ← other model guides

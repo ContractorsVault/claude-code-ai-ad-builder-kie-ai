@@ -1,60 +1,56 @@
-# KIE.ai API logs
+# Generation logs
 
-This directory contains **append-only logs** of every KIE.ai generation call made by the agent. The logs power smarter credit-cost estimation over time and give you a locally-searchable history independent of [kie.ai/logs](https://kie.ai/logs).
+This directory contains **append-only logs** of every generation request the agent makes. They power cost estimates over time and give you a locally searchable history independent of the [fal dashboard](https://fal.ai/dashboard/usage-billing).
 
 ## Files
 
-- **`kie-api.jsonl`** — one JSON object per line. Every `POST` to a generation endpoint (`/api/v1/veo/generate`, `/api/v1/jobs/createTask`) appends one line when the request is fired and updates the same line with final status/credits after polling completes.
+- **`fal-api.jsonl`** — current log (fal.ai). One JSON object per line, appended when a request finishes (completed or error). The repo scripts (`fal_api.py`, the image-ad generators, the thumbnail batch) write it automatically. For runs made through the fal MCP connector, the agent appends the entry itself.
+- **`kie-api.jsonl`** — history from before the 2026-12-10 move to fal (KIE.ai). Read-only.
 
-## Entry schema
+## Entry schema (`fal-api.jsonl`)
 
 ```json
 {
-  "timestamp": "2026-04-20T19:18:24.611Z",
-  "endpoint": "POST /api/v1/jobs/createTask",
-  "model": "nano-banana-2",
-  "taskId": "task_abc123",
+  "timestamp": "2026-12-10T19:18:24.611+00:00",
+  "endpoint": "fal-ai/nano-banana-2/edit",
+  "requestId": "764cabcf-…",
   "request": {
-    "aspect_ratio": "1:1",
-    "resolution": "1K",
-    "output_format": "jpg",
-    "imageInputCount": 3,
     "promptWordCount": 142,
-    "generationType": null,
-    "duration": null
+    "aspect_ratio": "4:5",
+    "resolution": "2K",
+    "num_images": 1,
+    "output_format": "png",
+    "image_urlsCount": 3
   },
   "response": {
-    "state": "success",
-    "successFlag": null,
-    "creditsCharged": 0.03,
-    "generationTimeSec": 42,
-    "resultUrls": ["https://tempfile.kie.ai/.../image.png"],
-    "error": null
-  },
-  "session": {
-    "folderName": "outputs/2026-04-20-ugc-batch"
+    "status": "completed",
+    "resultUrls": ["https://v3b.fal.media/files/…/image.png"],
+    "width": 1632,
+    "height": 2048,
+    "generationTimeSec": 14.2,
+    "folderName": "outputs/2026-12-10-ugc-batch",
+    "costUsd": null
   }
 }
 ```
 
-Notes on the schema:
+Notes:
 
-- `endpoint` distinguishes Veo (`/api/v1/veo/generate`) from jobs (`/api/v1/jobs/createTask`).
-- `taskId` is the only server-side identifier — keep it for cross-reference with [kie.ai/logs](https://kie.ai/logs).
-- `state` (jobs) and `successFlag` (Veo) are both recorded — one will be null depending on the endpoint family.
-- For Veo calls, populate `generationType` (`TEXT_2_VIDEO` / `REFERENCE_2_VIDEO` / `FIRST_AND_LAST_FRAMES_2_VIDEO`) and leave `output_format` null.
-- For jobs with image inputs, `imageInputCount` is the length of `input.image_input`; for Veo, `imageInputCount` is the length of `imageUrls`.
+- `endpoint` is the full fal endpoint id — the key for grouping cost history.
+- `requestId` cross-references the request in the fal dashboard.
+- `request` holds config only: prompts as a word count, reference URLs as counts (`<field>Count`), single URLs as `"<url>"`.
+- `costUsd` is optional; fill it in from `estimate_cost` or the dashboard when known.
+- Failed requests have `"status": "error"` and an `error` message.
 
 ## How the agent uses this file
 
-- **Before any new generation:** grep the log for entries with the same `model` + similar config and use the **actual recorded `creditsCharged`** to compute the estimate — not a hardcoded table.
-- **After each generation:** append the request metadata and the final polled response (including `creditsCharged` and elapsed time).
-- **When pricing patterns emerge:** derive per-second or per-unit rates from recorded data and document them in `MASTER_CONTEXT.md`.
+- **Before a new generation:** look for entries with the same `endpoint` and similar config and use real recorded costs for the estimate.
+- **When pricing patterns emerge:** record them in `MASTER_CONTEXT.md` → *Model costs*.
 
 ## What NOT to log
 
-Logs are **not gitignored** — historical cost data across sessions is valuable. To keep the log safe to share:
+Logs are **not gitignored** — cost history is useful across sessions. To keep them safe to share:
 
 - **Never log API keys** or `Authorization` headers.
-- **Never log full prompt text** (can be large; store a word count instead).
-- **Never log full reference image URLs** if they contain tokens or sensitive paths — store the count.
+- **Never log full prompt text** (store a word count).
+- **Never log private reference URLs** (store a count).

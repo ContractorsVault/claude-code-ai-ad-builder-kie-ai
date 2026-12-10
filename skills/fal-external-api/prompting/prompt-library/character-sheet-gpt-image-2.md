@@ -1,6 +1,6 @@
-# Character sheet (ChatGPT Image 2 via KIE) — generate an AI influencer
+# Character sheet (ChatGPT Image via fal) — generate an AI influencer
 
-**Use when:** The user wants to create a new AI influencer using **gpt-image-2** instead of Nano Banana. Same 10-image character sheet workflow, but hits KIE's **dedicated `/api/v1/gpt4o-image/generate` endpoint** (not `/jobs/createTask`).
+**Use when:** The user wants to create a new AI influencer using **ChatGPT Image (GPT Image 2.6 on fal)** instead of Nano Banana. Same 10-image character sheet workflow, on `openai/gpt-image-2.6/flare/text-to-image` (hero) and `/flare/edit` (angles).
 
 **Parallel to:** [character-sheet.md](character-sheet.md) (Nano Banana version) — same goal, different model. Pick based on the table below.
 
@@ -10,16 +10,16 @@
 |---|---|---|
 | **Photoreal human faces** | Good — stylized photoreal | **Stronger** — more "shot on camera" feel |
 | **Character identity continuity across N images** | Moderate — drifts over many gens; needs stronger text anchor | **Stronger**, especially `nano-banana-pro` (Gemini 3 Pro Image) |
-| **Multi-reference blending** | Capped at **5 `filesUrl`** | Up to **14 `image_input`** — more anchors = tighter continuity |
-| **Aspect ratios supported** | `1:1`, `3:2`, `2:3` only (no 9:16 / 16:9 on this endpoint) | Full Meta set (`1:1`, `4:5`, `5:4`, `2:3`, `3:2`, `9:16`, `16:9`, `3:4`, `4:3`, `21:9`) |
+| **Multi-reference blending** | Up to **16 `image_urls`** on `/edit` | Up to **14 `image_urls`** on `/edit` — more anchors = tighter continuity |
+| **Aspect ratios supported** | Any (`image_size` width×height, aspect up to 3:1) | Full Meta set (`1:1`, `4:5`, `5:4`, `2:3`, `3:2`, `9:16`, `16:9`, `3:4`, `4:3`, `21:9`) |
 | **Stylized / slightly illustrated look** | **Stronger** — distinct gpt-image aesthetic | Pure photoreal, less stylized |
 | **Cost** | Typically higher per image than Nano Banana 2 | Cheaper; Pro is ~closer to gpt-image-2 |
-| **KIE endpoint** | `/api/v1/gpt4o-image/generate` (dedicated) | `/api/v1/jobs/createTask` (marketplace) |
+| **fal endpoint** | `openai/gpt-image-2.6/flare/text-to-image` + `/flare/edit` | `fal-ai/nano-banana-2` + `/edit` (or `-pro`, `google/nano-banana-3`) |
 | **Best for** | Brand has a slightly stylized / editorial / poster-art aesthetic; A/B comparison runs; users who hit Nano Banana rate limits | The default for pure photoreal AI-influencer / UGC use |
 
 **Default recommendation:** start with Nano Banana ([character-sheet.md](character-sheet.md)). Use this gpt-image-2 version when (a) the brand aesthetic specifically wants the gpt-image-2 look, (b) you're running a side-by-side test, or (c) the user explicitly asks for ChatGPT Image 2.
 
-**Aspect-ratio note:** gpt-image-2 on KIE doesn't support `9:16` (the Nano Banana version uses 9:16 by default). For character sheets here, use **`2:3`** instead — tall portrait, close to 9:16 in framing, supported by the endpoint.
+**Aspect-ratio note:** GPT Image 2.6 on fal takes any `image_size` (multiples of 16, aspect up to 3:1), so you can use the same **`9:16`** as the Nano Banana version.
 
 ## Required flow (do NOT skip steps)
 
@@ -28,7 +28,7 @@
 3. Agent presents the expanded prompt for user review (Step 2).
 4. **Generate 1 hero front portrait** with gpt-image-2 (Step 3).
 5. **User approves the hero image** — do NOT skip this step.
-6. **Generate 9 remaining angles** using the hero + up to 4 prior angle URLs as `filesUrl` (Step 4 — note the 5-ref cap).
+6. **Generate 9 remaining angles** using the hero + a few prior approved angle URLs as `image_urls` (Step 4).
 7. **QA all images** (Step 5).
 8. **Save to `references/influencers/`** using the naming convention (Step 6).
 
@@ -63,20 +63,18 @@ Anchor image. All 9 other angles will reference it.
 
    Include the full outfit (e.g., jeans + white sneakers) in the hero prompt since this is the full-body reference.
 
-2. Call **`POST /api/v1/gpt4o-image/generate`** (NOT `/jobs/createTask`) with:
+2. Submit to **`openai/gpt-image-2.6/flare/text-to-image`** with:
    ```json
    {
      "prompt": "<hero prompt>",
-     "size": "2:3",
-     "nVariants": 1,
-     "isEnhance": false,
-     "enableFallback": false
+     "image_size": {"width": 1152, "height": 2048},
+     "quality": "high",
+     "num_images": 1
    }
    ```
-   - Note: `size` (not `aspect_ratio`), `nVariants` (not `--n`), `2:3` (the closest gpt-image-2-supported ratio to the 9:16 used by Nano Banana version).
-   - The agent / `chatgpt-image-ad` script handles the auth header (`Bearer $KIE_API_KEY`).
+   - Easiest: `python3 skills/chatgpt-image-ad/scripts/generate_image.py --prompt "<hero prompt>" --aspect-ratio 9:16 --allow-chrome --no-safe-zone --out references/influencers/{folder}/` — it computes a valid `image_size` and handles `Authorization: Key $FAL_KEY`.
 
-3. **Poll `GET /api/v1/gpt4o-image/record-info?taskId=<id>`** (NOT `/jobs/recordInfo`) until `data.successFlag == 1`. Result URL is at `data.response.resultUrls[0]` (camelCase — observed live; docs say `result_urls` but the API returns `resultUrls`).
+3. Wait for `COMPLETED`; the result image is `images[0].url`. The script polls, downloads and logs to `logs/fal-api.jsonl` for you.
 
 4. **Post-generation QA:** Inspect for anatomy defects per [nano-banana.md § QA checklist](nano-banana.md). gpt-image-2-specific watch-outs:
    - **Hands and fingers** — gpt-image-2 still occasionally renders extra fingers or warped hands; check both visible hands carefully on the full-body shot.
@@ -84,7 +82,7 @@ Anchor image. All 9 other angles will reference it.
    - **Identity vs the prompt** — does the rendered character match every facial-anatomy clue you specified? If not, the angles will drift even more.
    - Regenerate with refined prompt if needed (up to 2 retries).
 
-5. Download the image to the character's `references/influencers/{folder}/`. Note: KIE result URLs are public CDN links with ~20 min expiry — download immediately. The script's `http_download` uses a Mozilla User-Agent (the CDN 403s the default Python UA).
+5. Download the image to the character's `references/influencers/{folder}/` (the scripts do this automatically with `--out`).
 
 6. **Open the image for the user** so they can review at full resolution:
    - macOS: `open <path>`
@@ -93,19 +91,19 @@ Anchor image. All 9 other angles will reference it.
 
 7. **Wait for explicit user approval.** This is the character — if they don't like it, iterate before generating 9 more images. Do NOT proceed without approval.
 
-## Step 4: Generate 9 remaining angles (5-ref cap)
+## Step 4: Generate 9 remaining angles
 
 Once the hero is approved:
 
-1. **Host the approved hero image at a publicly reachable HTTPS URL.** KIE has no presigned-upload flow — your `filesUrl` references must be public URLs reachable from KIE's servers. See `MASTER_CONTEXT.md` § *Image hosting* for the user's hosting strategy. If the hero just came from KIE, you can re-use that URL directly while it's still live (~20 min); after that, download + re-host.
+1. **Use the approved hero's URL.** The fal result URL works directly as a reference; if you only have the local file, upload it (`python3 skills/fal-external-api/scripts/fal_api.py upload <path>`, or pass the path to the script's `--image-url` and it uploads automatically).
 
 2. **Reference-image strategy (key gpt-image-2 difference):**
-   - gpt-image-2 on KIE accepts **max 5 URLs in `filesUrl`** (per the endpoint docs).
+   - GPT Image 2.6 edit on fal accepts **up to 16 URLs in `image_urls`**, but identity holds best with a focused set.
    - Always include the **hero** as the first ref (the anchor).
-   - For angles 2-5: pass `[hero_url]` only (4 free slots, but you have no prior angles yet anyway).
+   - For angles 2-5: pass `[hero_url]` only.
    - For angles 6+: pass `[hero_url, angle_N-1_url, angle_N-2_url, angle_N-3_url, angle_N-4_url]` — the most recent 4 angles plus the hero. This keeps continuity from the most recent successful gen while still anchoring on the hero.
    - **Don't include angles that drifted.** If angle N looked off, exclude it from the reference set for angle N+1.
-   - **Don't include angles whose KIE result URL has expired.** Result URLs are short-lived (~20 min). For long character-sheet sessions, re-host generated angles to your CDN once they're QA'd, then use those stable URLs as refs for later angles.
+   - **Keep the refs small and clean.** More refs isn't always better on gpt-image — 3–5 strong, on-model angles hold identity better than 12 mixed ones.
 
 3. Strengthen the textual prompt for each angle (gpt-image-2 leans on text more than Nano Banana does):
    - Start with the angle description (see the table below).
@@ -114,17 +112,18 @@ Once the hero is approved:
    - Specify white studio background.
    - Include angle-specific lighting and pose.
 
-4. Call `POST /api/v1/gpt4o-image/generate` for each with:
+4. Submit to `openai/gpt-image-2.6/flare/edit` for each with:
    ```json
    {
      "prompt": "<angle-specific prompt with full character anchor>",
-     "size": "2:3",
-     "filesUrl": ["<hero_url>", "<recent_angle_urls...>"],
-     "nVariants": 1
+     "image_urls": ["<hero_url>", "<recent_angle_urls...>"],
+     "image_size": "auto",
+     "quality": "high"
    }
    ```
+   Or run `python3 skills/chatgpt-image-ad/scripts/generate_image.py --prompt "..." --image-url <hero> --image-url <angle> --allow-chrome --out references/influencers/{folder}/`.
 
-5. Fire all 9 in sequence (not parallel — KIE rate-limits at 20 req per 10s and gpt-image-2 is on a dedicated endpoint with its own limits). Poll all concurrently.
+5. Each angle depends only on the hero plus already-approved angles, so fire them in small parallel batches (e.g. angles 2–5 together with `[hero_url]`, then the rest). fal queues requests; on 429 back off with jitter.
 
 6. QA each per the Step 3 checklist.
 
@@ -174,9 +173,9 @@ references/influencers/emma-redhead-wavy-freckles-green-eyes-fair-gpt/     # gpt
 
 The agent should treat each folder as a fully independent character sheet — don't cross-reference angles from the Nano Banana folder when generating gpt-image-2 angles (or vice versa); the rendering styles differ enough that mixing breaks consistency.
 
-## Credit cost
+## Cost estimate
 
-gpt-image-2 cost on KIE varies — check `logs/kie-api.jsonl` for your recent credit values, or KIE's pricing page. Standard pattern:
+GPT Image 2.6 is priced in variable units on fal — get a USD estimate with the connector's `estimate_cost` (or check *Model costs* in `MASTER_CONTEXT.md` / recent entries in `logs/fal-api.jsonl`). Standard pattern:
 
 ```
 Hero image:     1 × gpt-image-2 = <log-derived cost>
@@ -193,7 +192,7 @@ Once the character sheet exists, it can be used as input for:
 
 - **Product showcase** ([product-showcase.md](product-showcase.md)) — use the hero URL + product photo URL to generate the influencer holding the product. Use `gpt-image-2` again for the showcase still if you want the rendering style to match the sheet.
 - **Influencer recreation** ([influencer-recreation.md](influencer-recreation.md)) — skip the "analyze reference" step since the character already exists.
-- **Video generation** — pass the hero URL (or any angle URL) into Veo 3.1 (`imageUrls` for `REFERENCE_2_VIDEO`) or Sora 2 (`sora-2-image-to-video` with `image_urls`). Note: video models render the character with a slight rendering-style shift since they're not gpt-image-2-native; mention this to the user before they spend on video.
+- **Video generation** — pass the hero URL (or any angle URL) into Veo 3.1 (`fal-ai/veo3.1/reference-to-video` with `image_urls`) or Seedance 2.5 (`bytedance/seedance-2.5/us/image-to-video` with `image_url`). Note: video models render the character with a slight rendering-style shift since they're not gpt-image-native; mention this to the user before they spend on video.
 - **UGC selfie-style** ([ugc-selfie-style.md](ugc-selfie-style.md)) — gpt-image-2 has a slightly stylized aesthetic that can fight against "iPhone selfie" realism cues. Consider using the Nano Banana sheet for UGC use cases even if the gpt-image-2 sheet exists for the same character.
 
 **Cross-model rendering style:** if you mix references from the gpt-image-2 sheet with a Nano Banana generation request, the model will average between styles. Pick one model per derived workflow for cleanest output.
@@ -211,4 +210,4 @@ Once the character sheet exists, it can be used as input for:
 
 **Descriptor tags:** redhead, wavy, freckles, green-eyes, fair
 
-**Flow:** Generate hero (gpt-image-2 at 2:3) → user approves → host hero at public URL → generate 9 angles with `[hero_url]` + recent angle URLs as refs (max 5 total) → QA strictly for identity drift → save to `-gpt` folder → done.
+**Flow:** Generate hero (GPT Image 2.6 at 9:16) → user approves → generate 9 angles with `[hero_url]` + recent angle URLs as refs → QA strictly for identity drift → save to `-gpt` folder → done.

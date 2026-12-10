@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# First-run setup for the KIE.ai skill pack.
+# First-run setup for the fal.ai skill pack.
 # Creates .env, MASTER_CONTEXT.md, syncs skills, and verifies API connectivity.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "=== KIE.ai Skill Pack Setup ==="
+echo "=== fal.ai Skill Pack Setup ==="
 echo ""
 
 # ── Step 1: .env ──────────────────────────────────────────────────────────────
@@ -12,14 +12,13 @@ if [[ ! -f "$ROOT/.env" ]]; then
   cp "$ROOT/.env.example" "$ROOT/.env"
   echo "Created .env from template."
   echo ""
-  echo "Need a KIE.ai account first? Sign up here: https://kie.ai?ref=e8f3468e873971c3dbf98e4e8a6968f0"
-  echo "Then go to https://kie.ai/api-key and copy your API key."
+  echo "Create a fal.ai API key (API preset) at https://fal.ai/dashboard/keys"
   echo ""
   echo "Paste it below (or press Enter to skip and edit .env manually):"
-  read -r kie_key
-  if [[ -n "$kie_key" ]]; then
+  read -r fal_key
+  if [[ -n "$fal_key" ]]; then
     # Write to .env — single quotes to handle special characters in the key
-    sed "s|KIE_API_KEY=.*|KIE_API_KEY='$kie_key'|" "$ROOT/.env" > "$ROOT/.env.tmp" && mv "$ROOT/.env.tmp" "$ROOT/.env"
+    sed "s|FAL_KEY=.*|FAL_KEY='$fal_key'|" "$ROOT/.env" > "$ROOT/.env.tmp" && mv "$ROOT/.env.tmp" "$ROOT/.env"
     chmod 600 "$ROOT/.env"
     echo "API key saved to .env (file mode 600)."
   else
@@ -35,7 +34,7 @@ echo ""
 if [[ ! -f "$ROOT/MASTER_CONTEXT.md" ]]; then
   cp "$ROOT/MASTER_CONTEXT.template.md" "$ROOT/MASTER_CONTEXT.md"
   echo "Created MASTER_CONTEXT.md from template."
-  echo "The agent will help you fill in credit costs and preferences on first use."
+  echo "The agent will help you fill in model costs and preferences on first use."
 else
   echo "MASTER_CONTEXT.md already exists — skipping."
 fi
@@ -50,9 +49,9 @@ echo ""
 # ── Step 4: Verify API connectivity ──────────────────────────────────────────
 if grep -q "your_key_here" "$ROOT/.env" 2>/dev/null; then
   echo "Credentials not yet set in .env — skipping connectivity check."
-  echo "Run ./scripts/check-kie-env.sh after adding your KIE_API_KEY."
+  echo "Run ./scripts/check-fal-env.sh after adding your FAL_KEY."
 else
-  "$ROOT/scripts/check-kie-env.sh"
+  "$ROOT/scripts/check-fal-env.sh"
 fi
 
 echo ""

@@ -1,6 +1,6 @@
 # UGC selfie-style video — cross-model prompting guide
 
-**Applies to:** Veo 3.1, Sora 2, Kling 3.0 (via KIE.ai Veo route and jobs route)
+**Applies to:** Veo 3.1, Seedance 2.5, Kling 3.0 on fal.ai (the Sora 2 section still applies to prompt craft; Sora 2 itself is retired on fal — use Seedance 2.5)
 **Aesthetic:** iPhone-shot, Instagram Reels, unpolished realism
 
 Use this guide when the user wants **authentic-looking UGC** — selfie angles, handheld shake, imperfect lighting, casual speech. The biggest mistake is letting the AI produce polished cinematic output; UGC works because it feels real.
@@ -66,7 +66,7 @@ Always exclude: "studio lighting, professional photography, stock photo, perfect
 
 ### Veo 3.1 — scene and shot designer
 
-**Route:** `POST /api/v1/veo/generate`. When anchoring on a still, pass a hosted URL in `imageUrls` and pick `REFERENCE_2_VIDEO` (requires `model: "veo3_fast"`) or `FIRST_AND_LAST_FRAMES_2_VIDEO` (two URLs).
+**Route:** `fal-ai/veo3.1` (text). When anchoring on a still, use `fal-ai/veo3.1/image-to-video` (`image_url`), `/reference-to-video` (`image_urls`) or `/first-last-frame-to-video` (`first_frame_url`, `last_frame_url`).
 
 **Formula:** `[Camera] + [Subject] + [Action] + [Context/Lighting] + [Style/Imperfections] + [Dialogue/Audio]`
 
@@ -95,7 +95,7 @@ procrastination.' No subtitles, no captions, no text overlays.
 
 ### Sora 2 — narrative director
 
-**Route:** `POST /api/v1/jobs/createTask` with `model: "sora-2-text-to-video"` (or `sora-2-pro-text-to-video` / `sora-2-image-to-video`). For image-anchored runs, pass a hosted URL in `input.image_input`.
+**Route:** Sora 2 is retired on fal — run this formula on `bytedance/seedance-2.5/us/text-to-video` (or `/image-to-video` with `image_url` for image-anchored runs).
 
 **Formula:** Structure with headers: `Format & Style`, `Camera`, `Main Subject`, `Location`, `Lighting`, `Actions & Camera Beats`
 
@@ -122,7 +122,7 @@ Sound: Raw phone audio, slight room echo, background hiss intact.
 
 ### Kling 3.0 — motion operator
 
-**Route:** `POST /api/v1/jobs/createTask` with `model: "kling-3"`. Hosted reference URLs go in `input.image_input`.
+**Route:** `fal-ai/kling-video/v3/pro/text-to-video`, or `/image-to-video` with `start_image_url`.
 
 **Formula:** Think physics engine: `[Environment] -> [Lighting] -> [Camera Movement] -> [Subject/Product Behavior]`
 
@@ -160,4 +160,4 @@ impressed. Realistic facial motion, subtle eye blinks.
 - [Veo 3 prompting guide (GitHub)](https://github.com/snubroot/Veo-3-Prompting-Guide)
 - [OpenAI Sora 2 cookbook](https://developers.openai.com/cookbook/examples/sora/sora2_prompting_guide/)
 - [Kling 3.0 prompting guide (fal.ai)](https://blog.fal.ai/kling-3-0-prompting-guide/)
-- [KIE API docs](https://docs.kie.ai/)
+- [fal docs](https://fal.ai/docs)
