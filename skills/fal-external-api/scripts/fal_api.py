@@ -303,12 +303,14 @@ def _cli() -> int:
     key = get_key(env)
 
     if a.cmd == "check":
-        # The models catalog needs a valid key on this route; nothing is billed.
+        # Ask fal storage for an upload slot: needs a valid key, uploads nothing, bills nothing.
+        body = json.dumps({"file_name": "key-check.txt", "content_type": "text/plain"}).encode()
         req = urllib.request.Request(
-            "https://api.fal.ai/v1/models?limit=1", headers={"Authorization": f"Key {key}"})
+            UPLOAD_INITIATE, data=body, method="POST",
+            headers={**auth_headers(key), "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                print(f"GET api.fal.ai/v1/models → HTTP {resp.status}")
+                print(f"POST rest.fal.ai/storage/upload/initiate → HTTP {resp.status}")
         except urllib.error.HTTPError as e:
             print(f"Auth check failed (HTTP {e.code}). Check FAL_KEY in .env.", file=sys.stderr)
             return 1
